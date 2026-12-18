@@ -8,3 +8,10 @@ wheels/
 
 # Virtual environments
 .venv
+
+# dotenv files
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
