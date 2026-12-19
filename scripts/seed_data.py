@@ -16,7 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from faker import Faker
-from sqlalchemy import delete
+from sqlalchemy import delete, func
 
 # Ensure project root is on sys.path when executed as `python scripts/seed_data.py`
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -24,6 +24,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.core.db import async_session_factory, engine
+from app.services.ingest_service import generate_embeddings
 from app.models import (
     AuditLog,
     Conversation,
@@ -972,9 +973,10 @@ async def seed_database(seed: int, reset: bool) -> dict[str, int]:
             counts["conversations"] = len(conversations)
             counts["messages"] = len(messages)
 
-            # 12. KB Documents (20) & KB Chunks (embedding left NULL)
+            # 12. KB Documents (20) & KB Chunks (with embeddings + search_vector)
             kb_documents: list[KBDocument] = []
             kb_chunks: list[KBChunk] = []
+            chunk_embed_inputs: list[str] = []
             for idx in range(20):
                 if idx < len(KB_TEMPLATES):
                     title, source_type, category, body = KB_TEMPLATES[idx]
@@ -1031,6 +1033,9 @@ async def seed_database(seed: int, reset: bool) -> dict[str, int]:
                 # Split body into 2-3 chunks
                 paragraphs = [p.strip() for p in body.split("\n\n") if p.strip()]
                 for c_idx, chunk_text in enumerate(paragraphs):
+                    chunk_embed_inputs.append(
+                        f"{title[:255]} ({category})\n\n{chunk_text}"
+                    )
                     kb_chunks.append(
                         KBChunk(
                             id=uuid.uuid4(),
@@ -1039,7 +1044,7 @@ async def seed_database(seed: int, reset: bool) -> dict[str, int]:
                             content=chunk_text,
                             token_count=max(5, len(chunk_text.split())),
                             embedding=None,
-                            search_vector=None,
+                            search_vector=func.to_tsvector("english", chunk_text),
                             metadata_={
                                 "source_type": source_type,
                                 "category": category,
@@ -1048,6 +1053,11 @@ async def seed_database(seed: int, reset: bool) -> dict[str, int]:
                             updated_at=doc_created,
                         )
                     )
+
+            vectors = await generate_embeddings(chunk_embed_inputs)
+            for chunk, vec in zip(kb_chunks, vectors):
+                chunk.embedding = vec
+
             await _add_in_batches(session, kb_documents)
             await _add_in_batches(session, kb_chunks)
             counts["kb_documents"] = len(kb_documents)

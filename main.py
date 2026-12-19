@@ -1,7 +1,10 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
-from app.core.config import settings
 import logging
+
+from fastapi import FastAPI
+
+from app.api.router import v1_router
+from app.core.config import settings
 
 logger = logging.getLogger("SupportOps")
 
@@ -22,3 +25,4 @@ app = FastAPI(
     description="SupportOps Agent is an AI-powered customer support assistant that autonomously investigates customer issues, finds relevant information, and takes appropriate support actions.",
     lifespan=lifespan,
 )
+app.include_router(v1_router)
