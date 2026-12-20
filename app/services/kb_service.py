@@ -27,7 +27,6 @@ async def search_kb(
         query,
         output_dimensionality=settings.EMBEDDING_DIMENSIONS,
     )
-    print("query_vec ::", query_vec[:50])
 
     vector_distance = KBChunk.embedding.cosine_distance(query_vec)
     vector_score = 1.0 - vector_distance
@@ -47,6 +46,8 @@ async def search_kb(
             KBDocument.source_type,
             KBDocument.category,
             KBDocument.url,
+            vector_score.label("vector_score"),
+            keyword_score.label("keyword_score"),
             hybrid_score.label("score"),
         )
         .join(KBDocument, KBChunk.document_id == KBDocument.id)

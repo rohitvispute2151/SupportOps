@@ -2,13 +2,13 @@ from dotenv import load_dotenv
 from langchain_core.documents import Document
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from app.core.config import EMBEDDING_MODEL, EMBEDDING_DIMENSIONS
+from app.core.config import settings
 
 load_dotenv()
 
 
 embeddings = GoogleGenerativeAIEmbeddings(
-    model=EMBEDDING_MODEL,
+    model=settings.EMBEDDING_MODEL,
     task_type="RETRIEVAL_DOCUMENT",
 )
 
@@ -35,7 +35,7 @@ async def generate_embeddings(
         batch = texts[i : i + batch_size]
         batch_vectors = await embeddings.aembed_documents(
             batch,
-            output_dimensionality=EMBEDDING_DIMENSIONS,
+            output_dimensionality=settings.EMBEDDING_DIMENSIONS,
         )
         vectors.extend(batch_vectors)
     return vectors

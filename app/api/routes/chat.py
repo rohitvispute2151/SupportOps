@@ -5,8 +5,14 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents import run_support_agent
-from app.agents.support_agent import LLMServiceError, SupportAgentError
 from app.core.db import get_db
+from app.core.exceptions import (
+    LLMServiceError,
+    SupportAgentError,
+    UnauthorizedAccessError,
+)
+from app.core.security import get_current_customer
+from app.models.business import Customer
 from app.schemas.chat import ChatRequestModel, ChatResponseModel
 
 logger = logging.getLogger("SupportOps.routes.chat")
@@ -22,16 +28,27 @@ chat_router = APIRouter(prefix="/chat", tags=["Chat"])
 )
 async def support_ops_chat(
     req: ChatRequestModel,
+    current_customer: Customer = Depends(get_current_customer),
     db: AsyncSession = Depends(get_db),
 ) -> ChatResponseModel:
     try:
         return await run_support_agent(
             db=db,
             input_text=req.input_text,
-            customer_id=req.customer_id,
+            customer_id=current_customer.id,
             conversation_id=req.conversation_id,
             channel=req.channel,
         )
+    except UnauthorizedAccessError as exc:
+        logger.warning(
+            "Unauthorized resource access in /chat (customer_id=%s, conversation_id=%s)",
+            current_customer.id,
+            req.conversation_id,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc) or "Resource not found.",
+        ) from exc
     except LLMServiceError as exc:
         logger.error("LLM service error in /chat: %s", exc)
         raise HTTPException(
@@ -39,10 +56,12 @@ async def support_ops_chat(
             detail="AI support service is temporarily unavailable. Please try again shortly.",
         ) from exc
     except IntegrityError as exc:
-        logger.warning("Integrity error in /chat (customer_id=%s): %s", req.customer_id, exc)
+        logger.warning(
+            "Integrity error in /chat (customer_id=%s): %s", current_customer.id, exc
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid customer_id or conversation reference.",
+            detail="Invalid conversation reference.",
         ) from exc
     except SQLAlchemyError as exc:
         logger.exception("Database error in /chat")

@@ -12,6 +12,11 @@ from sqlalchemy import update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
+from app.core.exceptions import (
+    LLMServiceError,
+    SupportAgentError,
+    UnauthorizedAccessError,
+)
 from app.agents.tools import build_support_tools
 from app.models.support import Conversation
 from app.schemas.chat import ChatResponseModel, ChatSource
@@ -25,14 +30,6 @@ from app.services.conversation_service import (
 load_dotenv()
 
 logger = logging.getLogger("SupportOps.agent")
-
-
-class SupportAgentError(Exception):
-    """Base exception for SupportOps agent failures."""
-
-
-class LLMServiceError(SupportAgentError):
-    """Raised when the upstream LLM provider fails."""
 
 
 SUPPORT_SYSTEM_PROMPT = (
@@ -207,7 +204,7 @@ class SupportOpsPipeline:
 async def run_support_agent(
     db: AsyncSession,
     input_text: str,
-    customer_id: Optional[UUID] = None,
+    customer_id: UUID,
     conversation_id: Optional[UUID] = None,
     channel: str = "chat",
 ) -> ChatResponseModel:
@@ -220,7 +217,11 @@ async def run_support_agent(
             channel=channel,
         )
 
-        raw_history = await load_conversation_history(db=db, conversation_id=conv_id)
+        raw_history = await load_conversation_history(
+            db=db,
+            conversation_id=conv_id,
+            customer_id=customer_id,
+        )
         history: list[BaseMessage] = []
         for item in raw_history:
             if item["role"] == "user":
@@ -262,7 +263,10 @@ async def run_support_agent(
         if response.ticket_id is not None:
             await db.execute(
                 update(Conversation)
-                .where(Conversation.id == conv_id)
+                .where(
+                    Conversation.id == conv_id,
+                    Conversation.customer_id == customer_id,
+                )
                 .values(ticket_id=response.ticket_id)
             )
 

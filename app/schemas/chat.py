@@ -5,7 +5,6 @@ from pydantic import BaseModel, Field
 
 
 class ChatRequestModel(BaseModel):
-    customer_id: Optional[UUID] = None
     conversation_id: Optional[UUID] = None
     channel: Literal["chat", "email", "web"] = "chat"
     input_text: str = Field(..., min_length=10)

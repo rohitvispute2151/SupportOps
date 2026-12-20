@@ -24,5 +24,12 @@ class Settings(BaseSettings):
     EMBEDDING_DIMENSIONS: int = 1536
     DEFAULT_CHAT_MODEL: str = "gemini-3.5-flash-lite"
 
+    # Auth / JWT
+    JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "")
+    JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "")
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = int(
+        os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "")
+    )
+
 
 settings = Settings()

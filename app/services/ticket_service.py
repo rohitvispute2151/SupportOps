@@ -5,6 +5,8 @@ from uuid import UUID
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import UnauthorizedAccessError
+from app.models.business import Order, Payment, Subscription
 from app.models.support import Ticket, TicketMessage
 
 
@@ -23,6 +25,39 @@ async def create_support_ticket(
     payment_id: Optional[UUID] = None,
 ) -> dict[str, Any]:
     """Create an escalated support ticket with AI investigation summary and findings."""
+    if order_id is not None:
+        owned_order = (
+            await db.execute(
+                select(Order.id).where(Order.id == order_id, Order.customer_id == customer_id)
+            )
+        ).scalar_one_or_none()
+        if owned_order is None:
+            raise UnauthorizedAccessError("Referenced order not found for customer.")
+
+    if subscription_id is not None:
+        owned_sub = (
+            await db.execute(
+                select(Subscription.id).where(
+                    Subscription.id == subscription_id,
+                    Subscription.customer_id == customer_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if owned_sub is None:
+            raise UnauthorizedAccessError("Referenced subscription not found for customer.")
+
+    if payment_id is not None:
+        owned_pay = (
+            await db.execute(
+                select(Payment.id).where(
+                    Payment.id == payment_id,
+                    Payment.customer_id == customer_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if owned_pay is None:
+            raise UnauthorizedAccessError("Referenced payment not found for customer.")
+
     ticket_id = uuid.uuid4()
     ticket_number = f"TKT-{uuid.uuid4().hex[:8].upper()}"
 

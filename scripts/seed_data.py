@@ -24,7 +24,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.core.db import async_session_factory, engine
-from app.services.ingest_service import generate_embeddings
+from app.services.ingest_service import generate_chunks, generate_embeddings
 from app.models import (
     AuditLog,
     Conversation,
@@ -69,70 +69,70 @@ PRODUCTS_CATALOG = [
     (
         "SKU-0001",
         "Standard with Ads Streaming Plan",
-        "Full HD 1080p streaming on 2 supported devices at a time with limited ad breaks and offline downloads on 2 mobile devices.",
+        "Lowest-priced membership. Full HD 1080p streaming on 2 supported devices at a time with a few short, non-skippable ad breaks per hour. Includes offline downloads on 2 devices (up to 15 downloads per device each calendar month). Kids profiles never show ads.",
         "Ad-Supported Tier",
         True,
     ),
     (
         "SKU-0002",
         "Standard Ad-Free Streaming Plan",
-        "Unlimited ad-free movies, series, and mobile games in 1080p Full HD on 2 simultaneous screens with offline downloads.",
+        "Unlimited ad-free movies, series, and mobile games in 1080p Full HD on 2 simultaneous screens. Offline downloads on 2 devices (up to 100 active downloads per device) and the option to add 1 Extra Member slot.",
         "Streaming Plans",
         True,
     ),
     (
         "SKU-0003",
         "Premium 4K Ultra HD + Spatial Audio",
-        "Our flagship ad-free streaming plan with 4K Ultra HD, Dolby Vision HDR, Spatial Audio, and 4 simultaneous screens.",
+        "Flagship ad-free plan with 4K Ultra HD, HDR/Dolby Vision, Spatial Audio, 4 simultaneous screens, downloads on up to 6 devices, and up to 2 Extra Member slots.",
         "4K & Spatial Audio",
         True,
     ),
     (
         "SKU-0004",
         "Extra Member Slot (Ad-Free)",
-        "Add one person outside your primary Household with their own profile, recommendations, and login on an ad-free plan.",
+        "Add one person outside your Household with their own login, profile, and recommendations, watching without ads in 1080p on 1 device at a time. Requires an ad-free Standard or Premium plan.",
         "Extra Member Add-ons",
         True,
     ),
     (
         "SKU-0005",
         "Extra Member Slot (With Ads)",
-        "Budget-friendly add-on seat for sharing access with one person outside your Household on the ad-supported tier.",
+        "Lower-cost add-on seat for one person outside your Household who watches with a few short ads. Billed to the account owner and requires an ad-free Standard or Premium plan. Not available on ad-supported or partner-billed accounts.",
         "Extra Member Add-ons",
         True,
     ),
     (
         "SKU-0006",
         "Mobile Only Streaming Pass",
-        "480p standard definition streaming and offline downloads exclusively on smartphones and tablets for on-the-go viewing.",
+        "Ad-free streaming in 480p standard definition on 1 smartphone or tablet at a time, with downloads on that device. No casting or mirroring to a TV. Requires Android 7+, Fire OS 6+, or iOS/iPadOS 12+.",
         "Mobile & Offline",
         True,
     ),
     (
         "SKU-0007",
         "Spatial Audio & Dolby Atmos Upgrade",
-        "Enhanced cinema-grade surround sound and immersive spatial audio support for compatible Smart TVs, soundbars, and headphones.",
+        "Add-on for immersive audio: Spatial Audio on any supported device with stereo speakers or headphones, and Dolby Atmos on compatible Smart TVs, soundbars, and headphones. Works with titles that carry a spatial audio or Atmos label.",
         "4K & Spatial Audio",
         True,
     ),
     (
         "SKU-0008",
         "Offline Travel Download Pack",
-        "Expanded offline download quota allowing up to 100 downloaded titles per device across 6 mobile devices for flights and travel.",
+        "Expanded offline quota of up to 100 active downloads per device across up to 6 mobile devices, built for flights and travel. Downloads expire after a set window and some titles have yearly renewal limits.",
         "Mobile & Offline",
         True,
     ),
     (
         "SKU-0009",
         "Annual Streaming Gift Card ($100)",
-        "Prepaid digital gift card redeemable toward any monthly streaming plan or Extra Member add-on with no expiration date.",
+        "Prepaid digital gift card worth $100 that never expires and has no fees. Redeemable toward a streaming membership. Non-refundable and cannot be reloaded.",
         "Gift Cards & Bundles",
         True,
     ),
     (
         "SKU-0010",
         "Family Fiber & Streaming Bundle",
-        "Partner-billed bundle combining high-speed home fiber internet with a Standard Ad-Free streaming subscription.",
+        "Partner-billed bundle combining home fiber internet with a Standard Ad-Free streaming subscription. Billing, plan changes, and cancellation are handled by the partner. No longer sold to new customers.",
         "Gift Cards & Bundles",
         False,
     ),
@@ -205,7 +205,7 @@ TICKET_TEMPLATES = [
     ),
 ]
 
-KB_TEMPLATES = [
+GENERAL_KB_TEMPLATES = [
     (
         "Fixing Failed Membership Payments & Account Holds",
         "troubleshooting",
@@ -272,6 +272,261 @@ KB_TEMPLATES = [
         ),
     ),
 ]
+
+PRODUCT_KB_TEMPLATES = [
+    (
+        "SKU-0001",
+        "Standard with Ads Plan: Features, Ads, Limits and Eligibility",
+        "doc",
+        "Ad-Supported Tier",
+        (
+            "## Standard with Ads – Overview\n"
+            "Standard with Ads is the lowest-priced membership. It streams in 1080p Full HD on up to 2 supported devices at the same time and includes offline downloads on 2 devices. In return, a few short ads play each hour.\n\n"
+            "## Standard with Ads – How ads work\n"
+            "- Expect a few short ads per hour, placed mostly at natural plot breaks before and during titles. Some new releases only show ads before the movie starts.\n"
+            "- Ads cannot be skipped or fast-forwarded, but playback can be paused during an ad.\n"
+            "- Pausing shows where ad breaks fall on the progress bar; the number of ads in a break appears in the upper-right corner when it starts.\n"
+            "- Kids profiles never show ads.\n\n"
+            "## Standard with Ads – Limits compared with ad-free plans\n"
+            "- Downloads are capped at 15 per device per calendar month (ad-free plans allow up to 100 active downloads per device).\n"
+            "- No 4K, HDR, or spatial audio.\n"
+            "- A small number of titles are unavailable because of licensing and show a lock icon.\n"
+            "- Casting from a phone to a TV is not available.\n"
+            "- Extra Member slots cannot be added to an ad-supported account.\n\n"
+            "## Standard with Ads – Eligibility and availability\n"
+            "The plan is not offered in every country, and it may be missing if the account is billed through a third party or comes with a partner package or bundle. A small share of older devices and TVs cannot run the ad-supported app version; Get Help > Plan Compatibility in the app shows whether a device works. After choosing this plan the account owner is asked for date of birth and gender.\n\n"
+            "## Standard with Ads – Common issues\n"
+            "- Plan option not shown: check country, billing partner, and device compatibility.\n"
+            "- Title shows a lock icon: it is not licensed for ad-supported viewing; moving to an ad-free plan unlocks it.\n"
+            "- Cannot cast to TV: switch to an ad-free plan.\n"
+            "- Changing plans: upgrades to an ad-free plan apply immediately; downgrades apply on the next billing date."
+        ),
+    ),
+    (
+        "SKU-0002",
+        "Standard Ad-Free Plan: Features, Limits and Add-ons",
+        "doc",
+        "Streaming Plans",
+        (
+            "## Standard Ad-Free – Overview\n"
+            "Standard Ad-Free gives unlimited movies, series, and mobile games with no ad breaks, in 1080p Full HD on 2 supported devices at the same time. It is the middle tier between Standard with Ads and Premium 4K.\n\n"
+            "## Standard Ad-Free – What is included\n"
+            "- 1080p Full HD video on up to 2 simultaneous screens.\n"
+            "- Offline downloads on 2 supported devices, with up to 100 active downloads per device.\n"
+            "- Option to add 1 Extra Member slot for someone outside your Household.\n"
+            "- Casting from a phone to a TV is supported.\n\n"
+            "## Standard Ad-Free – What is not included\n"
+            "4K Ultra HD, HDR, and Spatial Audio require the Premium 4K plan. A third simultaneous stream is not possible on this plan; the member sees a streaming-limit message instead.\n\n"
+            "## Standard Ad-Free – Changing plans\n"
+            "Upgrading to Premium 4K takes effect immediately. Downgrading to Standard with Ads takes effect on the next billing date, and ad-free access continues until then. Plan changes are made under Account > Plan Details.\n\n"
+            "## Standard Ad-Free – Common issues\n"
+            "- 'Too many people are watching' message: more than 2 devices are streaming at once; stop one stream or move to Premium 4K.\n"
+            "- Video stuck at 1080p: expected on this plan; 4K needs Premium.\n"
+            "- Extra Member option greyed out: the account may be partner-billed, or a slot limit has been reached."
+        ),
+    ),
+    (
+        "SKU-0003",
+        "Premium 4K Ultra HD Plan: Requirements, Quality and Troubleshooting",
+        "doc",
+        "4K & Spatial Audio",
+        (
+            "## Premium 4K – Overview\n"
+            "Premium is the top-tier ad-free plan. It adds 4K Ultra HD with HDR (including Dolby Vision where the title supports it), Spatial Audio, 4 simultaneous screens, downloads on up to 6 devices, and up to 2 Extra Member slots.\n\n"
+            "## Premium 4K – What you need to actually get 4K\n"
+            "- A 4K-capable TV or monitor and an app or device that supports 4K.\n"
+            "- At least 15 Mbps of internet speed (1080p needs about 5 Mbps, 720p about 3 Mbps, 480p about 1 Mbps).\n"
+            "- Video quality set to Auto or High in playback settings.\n"
+            "- A High Speed or Ultra High Speed HDMI cable and an HDCP 2.2 compatible HDMI port.\n"
+            "- A title that is actually available in 4K; not every title is.\n\n"
+            "## Premium 4K – Why a Premium member sees only 1080p\n"
+            "The most common causes are playback quality set to Medium or Low, a slow or unstable connection, an older HDMI cable or port without HDCP 2.2, a browser or app that does not support 4K, or a display set to a lower resolution. Check the plan, then the network, then the cable and port, then the playback setting.\n\n"
+            "## Premium 4K – Extra Members and downloads\n"
+            "Premium allows up to 2 Extra Member slots. Extra Members always watch in 1080p on one device with no spatial audio, regardless of the owner's plan. Downloads are allowed on up to 6 devices at a time.\n\n"
+            "## Premium 4K – Plan changes\n"
+            "Moving up to Premium applies immediately. Moving down to Standard or Standard with Ads applies on the next billing date, so 4K stays active until then."
+        ),
+    ),
+    (
+        "SKU-0004",
+        "Extra Member Slot (Ad-Free): Setup, Limits and Management",
+        "doc",
+        "Extra Member Add-ons",
+        (
+            "## Extra Member Ad-Free – Overview\n"
+            "An Extra Member slot lets the account owner share the service with one person outside their Household. The extra member gets their own login, password, profile, and recommendations, and the account owner pays for the slot.\n\n"
+            "## Extra Member Ad-Free – Eligibility\n"
+            "- The account owner must be on an ad-free Standard (1 slot) or Premium (up to 2 slots) plan.\n"
+            "- The extra member must be in the same country where the account was created.\n"
+            "- Not available on ad-supported plans, third-party billed accounts, or some partner packages.\n"
+            "- The ad-free slot must be bought in a web browser; the TV app only offers the with-ads slot.\n\n"
+            "## Extra Member Ad-Free – What the extra member gets\n"
+            "Unlimited ad-free viewing in 1080p Full HD, usable outside the owner's home. Limits: 1 supported device at a time, 1 download device, and no spatial audio, even if the owner has Premium.\n\n"
+            "## Extra Member Ad-Free – Setup steps\n"
+            "1. The owner opens Account and chooses Buy an extra member slot.\n"
+            "2. The owner enters the extra member's name and email, and confirms the new monthly amount.\n"
+            "3. The extra member receives an invitation link, creates an account, and names a profile.\n"
+            "4. Optionally the owner transfers an existing profile (main, Kids, and PIN-protected profiles cannot be transferred).\n\n"
+            "## Extra Member Ad-Free – Managing and cancelling\n"
+            "- The owner can change the extra member up to 2 times per calendar month; the previous person loses access immediately.\n"
+            "- Cancelling a slot lets the extra member keep watching until the end of the billing period, and the slot can be restarted before then.\n"
+            "- Switching between an ad-free slot and a with-ads slot requires cancelling and buying a new slot.\n"
+            "- Buying a slot can shift the billing date or create a prorated charge."
+        ),
+    ),
+    (
+        "SKU-0005",
+        "Extra Member Slot (With Ads): Costs, Limits and Eligibility",
+        "faq",
+        "Extra Member Add-ons",
+        (
+            "## Extra Member With Ads – Overview\n"
+            "The with-ads slot is the cheaper way to add one person outside the Household. The extra member sees a few short ads per hour; the account owner's own viewing is not affected. The owner is billed for the slot.\n\n"
+            "## Extra Member With Ads – Who can buy it\n"
+            "The owner must be on an ad-free Standard or Premium plan. The slot cannot be added to a Standard with Ads account, to third-party or partner-billed accounts, or to some partner packages. If the option is greyed out, check these conditions first.\n\n"
+            "## Extra Member With Ads – Limits for the extra member\n"
+            "- 1080p Full HD only, no spatial audio.\n"
+            "- 1 device streaming at a time and 1 download device, with up to 15 downloads per calendar month.\n"
+            "- Only 1 profile, and it cannot be a Kids profile.\n"
+            "- Date of birth and gender are collected to serve ads.\n\n"
+            "## Extra Member With Ads – Frequently asked questions\n"
+            "- Can I upgrade the slot to ad-free later? Cancel the with-ads slot and buy an ad-free slot in a web browser.\n"
+            "- Can the extra member pay themselves? No, the account owner pays and manages the slot.\n"
+            "- Can the extra member use a different country? No, the slot must be activated in the owner's country.\n"
+            "- What happens if I move the account to a partner bundle? Slots beyond what the plan allows are cancelled, and some bundles allow none."
+        ),
+    ),
+    (
+        "SKU-0006",
+        "Mobile Only Streaming Pass: Features, Device Requirements and Errors",
+        "doc",
+        "Mobile & Offline",
+        (
+            "## Mobile Only – Overview\n"
+            "The Mobile Only pass is a low-cost, ad-free plan built for phones and tablets. It streams in 480p standard definition, on 1 phone or tablet at a time, with downloads on that same single device.\n\n"
+            "## Mobile Only – Device requirements\n"
+            "- Android 7 or later, Fire OS 6 or later, or iOS/iPadOS 12 or later.\n"
+            "- TVs, game consoles, and computers are not supported on this plan.\n"
+            "- Casting or screen mirroring from a mobile device to a TV is not supported.\n\n"
+            "## Mobile Only – Limits\n"
+            "480p only, 1 stream at a time, no 4K, HDR, or spatial audio, and no Extra Member slots. Because video is standard definition, it uses less mobile data than HD plans, which suits metered connections.\n\n"
+            "## Mobile Only – Common issues\n"
+            "- Error 12002 ('could not reach the service') on Android: the OS is too old for this plan; update Android to version 7 or later or change plan.\n"
+            "- TV login fails: the plan does not allow TVs; upgrade to Standard or Premium.\n"
+            "- Cast button missing: casting is not supported on this plan.\n\n"
+            "## Mobile Only – Changing plans\n"
+            "Members can switch plan any time under Account > Plan Details. Upgrades apply immediately; downgrades apply on the next billing date. Availability and price vary by country."
+        ),
+    ),
+    (
+        "SKU-0007",
+        "Spatial Audio and Dolby Atmos: Requirements and Troubleshooting",
+        "troubleshooting",
+        "4K & Spatial Audio",
+        (
+            "## Spatial Audio & Atmos – Overview\n"
+            "Spatial Audio adds a surround-like effect using ordinary stereo speakers or compatible headphones, with no home theater gear. Dolby Atmos is a separate, true 3D surround format for compatible TVs, soundbars, and headphones. Which one plays depends on the plan, the device, and the title.\n\n"
+            "## Spatial Audio & Atmos – What you need\n"
+            "- Spatial Audio: an eligible plan (Premium includes it), a supported device, and, for head tracking, compatible earbuds or a headset.\n"
+            "- Dolby Atmos: a plan that streams in Ultra HD, a device that can play Atmos, an Atmos-capable audio system, and video quality set to Auto or High.\n"
+            "- A title that supports the format. Search 'spatial audio' in the app to find labelled titles; Atmos titles show an Atmos icon.\n\n"
+            "## Spatial Audio & Atmos – Why it is not playing\n"
+            "- The title or episode does not support it, or not in the chosen language.\n"
+            "- A TV or soundbar set to 5.1 or Atmos output plays that format instead; switching the output to stereo can enable Spatial Audio.\n"
+            "- Downloaded titles do not play in 5.1 surround.\n"
+            "- Extra Members do not receive spatial audio.\n"
+            "- On Windows, 5.1 and Atmos need Windows 10 or later with the Edge browser or the Windows app, and the Dolby Atmos option enabled in system sound settings.\n\n"
+            "## Spatial Audio & Atmos – Step-by-step fix\n"
+            "1. Confirm the plan and that the account is not an Extra Member.\n"
+            "2. Set playback quality to Auto or High.\n"
+            "3. Search 'spatial audio' and test with a labelled title.\n"
+            "4. Switch the TV or soundbar audio output to stereo, then retest.\n"
+            "5. Restart the app and the device, and check for updates."
+        ),
+    ),
+    (
+        "SKU-0008",
+        "Offline Travel Download Pack: Quotas, Expiry and Fixes",
+        "troubleshooting",
+        "Mobile & Offline",
+        (
+            "## Offline Downloads – Overview\n"
+            "The Offline Travel Download Pack raises the download quota to up to 100 active downloads per device across up to 6 mobile devices, which suits flights and trips. Downloads work on Android phones and tablets, iPhone and iPad, Fire tablets, Chromebooks, and the Windows app.\n\n"
+            "## Offline Downloads – Rules to know\n"
+            "- The member must stay signed in for downloads to play.\n"
+            "- Downloads play on the device that saved them, from any profile on the account.\n"
+            "- Downloads are deleted if the account is cancelled and must be downloaded again after restarting.\n"
+            "- Kids profiles may not be able to play downloads with higher maturity ratings.\n"
+            "- Not every title can be downloaded.\n"
+            "- Using Wi-Fi to download avoids mobile data charges.\n\n"
+            "## Offline Downloads – Expiry and renewal limits\n"
+            "Every download expires after a title-specific window, often a few days and sometimes as short as 48 hours after pressing play. Some titles can only be renewed a limited number of times per year because of studio rules. A download can be watched as many times as wanted before it expires, and the time left is shown on the Downloads page.\n\n"
+            "## Offline Downloads – Fixing an 'Expired' download\n"
+            "1. Connect to the internet.\n"
+            "2. Open Downloads, tap the status icon beside the title, and choose Delete Download (or Renew Download in the Windows app).\n"
+            "3. Download the title again.\n"
+            "4. On iPhone or iPad, check that date and time are set automatically.\n"
+            "5. If it still fails, the title may have hit its yearly download limit; stream it instead.\n\n"
+            "## Offline Downloads – Ad-supported accounts\n"
+            "Standard with Ads accounts are limited to 15 downloads per device per calendar month, so this pack's 100-download quota applies to ad-free plans only."
+        ),
+    ),
+    (
+        "SKU-0009",
+        "Streaming Gift Card ($100): Redemption, Balance and Rules",
+        "faq",
+        "Gift Cards & Bundles",
+        (
+            "## Gift Card – Overview\n"
+            "The $100 gift card is prepaid credit toward a streaming membership. It never expires and carries no fees. It can be bought online or from retailers, or received as an email or text-message code.\n\n"
+            "## Gift Card – How to redeem\n"
+            "1. Open the redeem page and find the code (scratch off the foil gently on a physical card, or look in the email or receipt for a digital one).\n"
+            "2. Enter the code and the email address on the account, or create a new account.\n"
+            "3. Choose a plan if starting a new membership.\n"
+            "4. Confirm; the balance is added and the next payment draws from it.\n\n"
+            "## Gift Card – Balance rules\n"
+            "- Multiple cards can be redeemed and the balance adds up, up to a maximum account balance.\n"
+            "- Cards are used one at a time in the order redeemed, so a month can show two gift-card charges.\n"
+            "- If the balance does not cover a full month, service is prorated for the days it covers.\n"
+            "- An email reminder is sent 7 days before the balance runs out; add another card or a payment method to continue.\n"
+            "- Changing plan changes how fast the balance is used.\n\n"
+            "## Gift Card – Restrictions\n"
+            "Gift cards are non-refundable, cannot be reloaded, resold, or exchanged for cash, and cannot buy other gift cards. The card currency must match the account's billing currency. Accounts billed through app-store billing or tied to a partner bundle usually cannot redeem a card until that billing ends. Never share the code with anyone except the intended recipient.\n\n"
+            "## Gift Card – Troubleshooting\n"
+            "- 'Code invalid': re-check characters and region or currency, and confirm the card was activated at the till.\n"
+            "- Account on hold: redeem the card first; a hold can take up to 60 minutes to clear.\n"
+            "- Cancelled account: the member keeps access until the balance is used, then it closes.\n"
+            "- Damaged card or repeated failure: contact support with the card details and receipt."
+        ),
+    ),
+    (
+        "SKU-0010",
+        "Family Fiber & Streaming Bundle: Partner Billing and Account Rules",
+        "faq",
+        "Gift Cards & Bundles",
+        (
+            "## Fiber Bundle – Overview\n"
+            "This bundle combined home fiber internet with a Standard Ad-Free streaming subscription, billed by the internet partner rather than directly. It is no longer sold to new customers, but existing bundle subscribers continue to be supported.\n\n"
+            "## Fiber Bundle – Who handles what\n"
+            "- Billing, invoices, refunds, and payment-method changes are handled by the partner, not by the streaming service.\n"
+            "- Streaming content, device support, playback problems, and profiles are handled by streaming support.\n"
+            "- Cancelling the partner's internet or bundle plan can end the included streaming access.\n\n"
+            "## Fiber Bundle – Plan and feature limits\n"
+            "- The ad-supported plan may not be offered through the partner.\n"
+            "- Extra Member slots may be unavailable; any slots over the allowed number are cancelled when the account is linked to the bundle.\n"
+            "- Gift cards cannot be redeemed while the account is linked; keep the card and redeem it after leaving the bundle, or use it on a different account.\n"
+            "- Plan upgrades beyond the bundled tier are usually charged through the partner's invoice.\n\n"
+            "## Fiber Bundle – Leaving the bundle\n"
+            "To move to direct billing, end the bundle with the partner first, then add a payment method on the streaming account. After the next billing period begins, the member can choose any plan, including the ad-supported plan, and can add Extra Members if the plan allows.\n\n"
+            "## Fiber Bundle – Common issues\n"
+            "- 'Extra Member unavailable': the bundle does not include extra slots; leave the bundle or contact the partner.\n"
+            "- Charged twice: one charge may come from the partner invoice and one directly; check the billing source on the Account page.\n"
+            "- Account asks for payment: the bundle link may have lapsed; confirm status with the partner."
+        ),
+    ),
+]
+
+KB_TEMPLATES = [(None, *t) for t in GENERAL_KB_TEMPLATES] + PRODUCT_KB_TEMPLATES
 
 
 def _q(val: Decimal) -> Decimal:
@@ -373,7 +628,7 @@ async def seed_database(seed: int, reset: bool) -> dict[str, int]:
                 )
             await _add_in_batches(session, products)
             counts["products"] = len(products)
-
+            product_id_by_sku = {p.sku: p.id for p in products}
             # 3. Plans (1-2 per product)
             plans: list[Plan] = []
             for prod in products:
@@ -979,11 +1234,9 @@ async def seed_database(seed: int, reset: bool) -> dict[str, int]:
             chunk_embed_inputs: list[str] = []
             for idx in range(20):
                 if idx < len(KB_TEMPLATES):
-                    title, source_type, category, body = KB_TEMPLATES[idx]
+                    sku, title, source_type, category, body = KB_TEMPLATES[idx]
                     ticket_ref = None
-                    prod_ref = (
-                        random.choice(products).id if random.random() < 0.7 else None
-                    )
+                    prod_ref = product_id_by_sku.get(sku)  # None for general docs
                 elif resolved_tickets and idx < len(KB_TEMPLATES) + len(
                     resolved_tickets
                 ):
@@ -1030,9 +1283,9 @@ async def seed_database(seed: int, reset: bool) -> dict[str, int]:
                     )
                 )
 
-                # Split body into 2-3 chunks
-                paragraphs = [p.strip() for p in body.split("\n\n") if p.strip()]
-                for c_idx, chunk_text in enumerate(paragraphs):
+                chunk_docs = generate_chunks(body)
+                for c_idx, chunk_doc in enumerate(chunk_docs):
+                    chunk_text = chunk_doc.page_content
                     chunk_embed_inputs.append(
                         f"{title[:255]} ({category})\n\n{chunk_text}"
                     )
@@ -1048,6 +1301,7 @@ async def seed_database(seed: int, reset: bool) -> dict[str, int]:
                             metadata_={
                                 "source_type": source_type,
                                 "category": category,
+                                **chunk_doc.metadata,
                             },
                             created_at=doc_created,
                             updated_at=doc_created,
