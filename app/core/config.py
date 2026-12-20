@@ -19,5 +19,10 @@ class Settings(BaseSettings):
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 5
 
+    # Google Gemini Embedding Config
+    EMBEDDING_MODEL: str = "models/gemini-embedding-001"
+    EMBEDDING_DIMENSIONS: int = 1536
+    DEFAULT_CHAT_MODEL: str = "gemini-3.5-flash-lite"
+
 
 settings = Settings()

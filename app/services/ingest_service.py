@@ -2,11 +2,10 @@ from dotenv import load_dotenv
 from langchain_core.documents import Document
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from app.core.config import EMBEDDING_MODEL, EMBEDDING_DIMENSIONS
 
 load_dotenv()
 
-EMBEDDING_MODEL = "models/gemini-embedding-001"
-EMBEDDING_DIMENSIONS = 1536
 
 embeddings = GoogleGenerativeAIEmbeddings(
     model=EMBEDDING_MODEL,
