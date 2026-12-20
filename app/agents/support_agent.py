@@ -17,6 +17,7 @@ from app.core.exceptions import (
     SupportAgentError,
     UnauthorizedAccessError,
 )
+from app.services.kb_service import rewrite_query
 from app.agents.tools import build_support_tools
 from app.models.support import Conversation
 from app.schemas.chat import ChatResponseModel, ChatSource
@@ -97,7 +98,6 @@ class SupportOpsPipeline:
         """Assemble the prompt | llm.bind_tools(tools) LangChain runnable."""
         llm = create_support_llm().bind_tools(self.tools)
         build_chain = build_support_prompt() | llm
-        print("build_chain ::", build_chain)
         return build_chain
 
     async def ainvoke(
@@ -207,9 +207,12 @@ async def run_support_agent(
     customer_id: UUID,
     conversation_id: Optional[UUID] = None,
     channel: str = "chat",
+    rewrite: bool = settings.QUERY_REWRITE,
 ) -> ChatResponseModel:
     """Entry point for the FastAPI chat route: load history, run pipeline, persist messages & audit logs."""
     try:
+        search_query = await rewrite_query(input_text) if rewrite else input_text
+        print("query ::", input_text, "-> rewritten ::", search_query)
         conv_id = await get_or_create_conversation(
             db=db,
             customer_id=customer_id,
@@ -233,7 +236,7 @@ async def run_support_agent(
             db=db,
             conversation_id=conv_id,
             role="user",
-            content=input_text,
+            content=f"query : {input_text} \n rewritten_query : {search_query}",
         )
 
         pipeline = SupportOpsPipeline(
@@ -242,7 +245,7 @@ async def run_support_agent(
             channel=channel,
         )
         response = await pipeline.ainvoke(
-            input_text=input_text,
+            input_text=search_query,
             history=history,
             conversation_id=conv_id,
         )

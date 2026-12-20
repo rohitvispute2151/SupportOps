@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     EMBEDDING_MODEL: str = "models/gemini-embedding-001"
     EMBEDDING_DIMENSIONS: int = 1536
     DEFAULT_CHAT_MODEL: str = "gemini-3.5-flash-lite"
+    QUERY_REWRITE: bool = True
+    TOP_K: int = 15
 
     # Auth / JWT
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "")
