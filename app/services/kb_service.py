@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.db import async_session_factory
+from app.core.retry import retry_with_backoff
 from app.models.knowledge import KBChunk, KBDocument
 
 query_embeddings = GoogleGenerativeAIEmbeddings(
@@ -37,7 +38,12 @@ async def rewrite_query(query: str) -> str:
     """Rewrite a user query into an improved search query for hybrid KB retrieval."""
     prompt = REWRITE_PROMPT.format(question=query)
     try:
-        response = await rewrite_model.ainvoke([HumanMessage(content=prompt)])
+        response = await retry_with_backoff(
+            lambda: rewrite_model.ainvoke([HumanMessage(content=prompt)]),
+            max_attempts=settings.LLM_RETRY_ATTEMPTS,
+            base_delay=settings.LLM_RETRY_BASE_DELAY,
+            operation_name="rewrite_query",
+        )
         content = response.content
         if isinstance(content, list):
             text = " ".join(
@@ -70,9 +76,14 @@ async def search_kb(
         return stmt
 
     async def _vector_search() -> list[dict[str, Any]]:
-        query_vec = await query_embeddings.aembed_query(
-            query,
-            output_dimensionality=settings.EMBEDDING_DIMENSIONS,
+        query_vec = await retry_with_backoff(
+            lambda: query_embeddings.aembed_query(
+                query,
+                output_dimensionality=settings.EMBEDDING_DIMENSIONS,
+            ),
+            max_attempts=settings.LLM_RETRY_ATTEMPTS,
+            base_delay=settings.LLM_RETRY_BASE_DELAY,
+            operation_name="embed_query",
         )
         vector_score = (1.0 - KBChunk.embedding.cosine_distance(query_vec)).label(
             "vector_score"

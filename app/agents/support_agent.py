@@ -23,6 +23,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.db import async_session_factory
+from app.core.retry import retry_with_backoff
 from app.core.exceptions import (
     LLMServiceError,
     SupportAgentError,
@@ -155,15 +156,39 @@ class SupportOpsPipeline:
         customer_id: Optional[UUID] = None,
         channel: str = "chat",
         max_iterations: int = 8,
+        idempotency_key: Optional[str] = None,
     ) -> None:
         self.db = db
         self.customer_id = customer_id
         self.channel = channel
         self.max_iterations = max_iterations
+        self.idempotency_key = idempotency_key
         self.tools = build_support_tools(
-            db=db, customer_id=customer_id, channel=channel
+            db=db,
+            customer_id=customer_id,
+            channel=channel,
+            idempotency_key=idempotency_key,
         )
         self.tools_by_name = {t.name: t for t in self.tools}
+
+    async def _execute_tool_with_timeout(
+        self,
+        name: str,
+        args: dict[str, Any],
+    ) -> Any:
+        """Invoke a support tool with a bounded execution timeout."""
+        tool_fn = self.tools_by_name.get(name)
+        if tool_fn is None:
+            return {"error": f"Unknown tool: {name}"}
+        timeout = settings.TOOL_TIMEOUT_SECONDS
+        try:
+            return await asyncio.wait_for(tool_fn.ainvoke(args), timeout=timeout)
+        except asyncio.TimeoutError:
+            logger.warning("Tool %s timed out after %.1fs", name, timeout)
+            return {"error": f"Tool {name} timed out after {timeout:.0f}s."}
+        except Exception as exc:
+            logger.warning("Tool %s failed: %s", name, exc)
+            return {"error": f"Tool {name} failed: {exc}"}
 
     def build_chain(self) -> Runnable:
         """Assemble the prompt | llm.bind_tools(tools) LangChain runnable."""
@@ -272,12 +297,17 @@ class SupportOpsPipeline:
 
         for _ in range(self.max_iterations):
             try:
-                ai_msg: AIMessage = await chain.ainvoke(
-                    {
-                        "input": input_text,
-                        "history": history,
-                        "agent_scratchpad": scratchpad,
-                    }
+                ai_msg: AIMessage = await retry_with_backoff(
+                    lambda: chain.ainvoke(
+                        {
+                            "input": input_text,
+                            "history": history,
+                            "agent_scratchpad": scratchpad,
+                        }
+                    ),
+                    max_attempts=settings.LLM_RETRY_ATTEMPTS,
+                    base_delay=settings.LLM_RETRY_BASE_DELAY,
+                    operation_name="support_agent_ainvoke",
                 )
             except Exception as exc:
                 logger.exception("LLM invocation failed in SupportOpsPipeline")
@@ -297,15 +327,7 @@ class SupportOpsPipeline:
                 call_id = tool_call.get("id") or str(uuid4())
                 tools_used.append(name)
 
-                tool_fn = self.tools_by_name.get(name)
-                if tool_fn is None:
-                    result: Any = {"error": f"Unknown tool: {name}"}
-                else:
-                    try:
-                        result = await tool_fn.ainvoke(args)
-                    except Exception as exc:
-                        logger.warning("Tool %s failed: %s", name, exc)
-                        result = {"error": f"Tool {name} failed: {exc}"}
+                result = await self._execute_tool_with_timeout(name, args)
 
                 ticket_id, escalated = self._record_tool_evidence(
                     name=name,
@@ -335,6 +357,7 @@ class SupportOpsPipeline:
                     evidence=evidence_items,
                     ticket_id=ticket_id,
                     escalated=escalated,
+                    idempotency_key=self.idempotency_key,
                 )
             )
 
@@ -434,15 +457,7 @@ class SupportOpsPipeline:
                 yield {"event": "status", "data": {"text": _humanize_tool_name(name)}}
 
                 t0 = time.perf_counter()
-                tool_fn = self.tools_by_name.get(name)
-                if tool_fn is None:
-                    result: Any = {"error": f"Unknown tool: {name}"}
-                else:
-                    try:
-                        result = await tool_fn.ainvoke(args)
-                    except Exception as exc:
-                        logger.warning("Tool %s failed: %s", name, exc)
-                        result = {"error": f"Tool {name} failed: {exc}"}
+                result = await self._execute_tool_with_timeout(name, args)
                 duration_ms = max(1, int((time.perf_counter() - t0) * 1000))
 
                 success, summary = _summarize_tool_result(name, result)
@@ -665,6 +680,7 @@ async def run_support_agent(
     conversation_id: Optional[UUID] = None,
     channel: str = "chat",
     rewrite: bool = settings.QUERY_REWRITE,
+    idempotency_key: Optional[str] = None,
 ) -> ChatResponseModel:
     """Entry point for the FastAPI chat route: load history, run pipeline, persist messages & audit logs."""
     try:
@@ -680,6 +696,7 @@ async def run_support_agent(
             db=db,
             customer_id=customer_id,
             channel=channel,
+            idempotency_key=idempotency_key,
         )
         response = await pipeline.ainvoke(
             input_text=search_query,
@@ -709,6 +726,7 @@ async def run_support_agent_stream(
     conversation_id: Optional[UUID] = None,
     channel: str = "chat",
     rewrite: bool = settings.QUERY_REWRITE,
+    idempotency_key: Optional[str] = None,
 ) -> AsyncIterator[str]:
     """Stream SupportOps agent progress and final response as SSE frames."""
     async with async_session_factory() as db:
@@ -731,6 +749,7 @@ async def run_support_agent_stream(
                 db=db,
                 customer_id=customer_id,
                 channel=channel,
+                idempotency_key=idempotency_key,
             )
             response: Optional[ChatResponseModel] = None
             async for item in pipeline.astream_progress(

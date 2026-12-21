@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.retry import retry_with_backoff
 from app.schemas.chat import EvidenceItem, VerificationResult
 from app.services.audit_service import log_agent_action
 from app.services.ticket_service import create_support_ticket
@@ -100,7 +101,12 @@ async def run_semantic_verification(
     ).with_structured_output(SemanticVerificationOutput)
 
     try:
-        return await verifier_llm.ainvoke([HumanMessage(content=prompt)])
+        return await retry_with_backoff(
+            lambda: verifier_llm.ainvoke([HumanMessage(content=prompt)]),
+            max_attempts=settings.LLM_RETRY_ATTEMPTS,
+            base_delay=settings.LLM_RETRY_BASE_DELAY,
+            operation_name="semantic_verification",
+        )
     except Exception as exc:
         logger.warning("Semantic verification failed: %s", exc)
         return SemanticVerificationOutput(
@@ -122,6 +128,7 @@ async def verify_and_finalize_response(
     evidence: list[EvidenceItem],
     ticket_id: Optional[UUID],
     escalated: bool,
+    idempotency_key: Optional[str] = None,
 ) -> tuple[str, Optional[UUID], bool, VerificationResult]:
     """Run deterministic + semantic verification and escalate or request clarification if needed."""
     det = run_deterministic_checks(
@@ -180,6 +187,7 @@ async def verify_and_finalize_response(
                 "ungrounded_identifiers": det["ungrounded_identifiers"],
                 "evidence_count": len(evidence),
             },
+            idempotency_key=idempotency_key,
         )
         new_ticket_id = UUID(ticket["id"])
         await log_agent_action(
@@ -244,6 +252,7 @@ async def verify_and_finalize_response(
                 "confidence": semantic.confidence,
                 "evidence_count": len(evidence),
             },
+            idempotency_key=idempotency_key,
         )
         new_ticket_id = UUID(ticket["id"])
         await log_agent_action(

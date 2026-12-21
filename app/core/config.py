@@ -18,6 +18,24 @@ class Settings(BaseSettings):
     DATABASE_SYNC_URL: str = os.getenv("DATABASE_URL")
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 5
+    DB_POOL_TIMEOUT: int = 30
+    DB_POOL_RECYCLE: int = 1800
+    DB_POOL_PRE_PING: bool = True
+
+    # Agent / Tool Resilience
+    TOOL_TIMEOUT_SECONDS: float = 10.0
+    LLM_RETRY_ATTEMPTS: int = 3
+    LLM_RETRY_BASE_DELAY: float = 0.5
+    MAX_CHAT_INPUT_LENGTH: int = 4000
+
+    # Rate Limiting
+    RATE_LIMIT_CHAT_REQUESTS: int = 20
+    RATE_LIMIT_CHAT_WINDOW_SECONDS: int = 60
+    RATE_LIMIT_AUTH_REQUESTS: int = 15
+    RATE_LIMIT_AUTH_WINDOW_SECONDS: int = 60
+
+    # Logging
+    LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
 
     # Google Gemini Embedding Config
     EMBEDDING_MODEL: str = "models/gemini-embedding-001"

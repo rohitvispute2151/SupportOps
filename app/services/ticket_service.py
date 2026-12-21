@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 from uuid import UUID
 
@@ -24,8 +25,60 @@ async def create_support_ticket(
     order_id: Optional[UUID] = None,
     subscription_id: Optional[UUID] = None,
     payment_id: Optional[UUID] = None,
+    idempotency_key: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Create an escalated support ticket with AI investigation summary and findings."""
+    """Create an escalated support ticket with idempotency protection against duplicate retries."""
+    recent_cutoff = datetime.now(timezone.utc) - timedelta(minutes=5)
+    active_statuses = ("open", "pending", "in_progress")
+
+    if idempotency_key:
+        existing_by_key = (
+            await db.execute(
+                select(Ticket)
+                .where(
+                    Ticket.customer_id == customer_id,
+                    Ticket.status.in_(active_statuses),
+                    Ticket.ai_findings["idempotency_key"].astext == idempotency_key,
+                )
+                .order_by(desc(Ticket.created_at))
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if existing_by_key is not None:
+            return {
+                "id": str(existing_by_key.id),
+                "ticket_number": existing_by_key.ticket_number,
+                "status": existing_by_key.status,
+                "priority": existing_by_key.priority,
+                "subject": existing_by_key.subject,
+                "created_at": existing_by_key.created_at.isoformat(),
+                "deduplicated": True,
+            }
+
+    existing_recent = (
+        await db.execute(
+            select(Ticket)
+            .where(
+                Ticket.customer_id == customer_id,
+                Ticket.subject == subject[:255],
+                Ticket.description == description,
+                Ticket.status.in_(active_statuses),
+                Ticket.created_at >= recent_cutoff,
+            )
+            .order_by(desc(Ticket.created_at))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing_recent is not None:
+        return {
+            "id": str(existing_recent.id),
+            "ticket_number": existing_recent.ticket_number,
+            "status": existing_recent.status,
+            "priority": existing_recent.priority,
+            "subject": existing_recent.subject,
+            "created_at": existing_recent.created_at.isoformat(),
+            "deduplicated": True,
+        }
     if order_id is not None:
         owned_order = (
             await db.execute(
@@ -62,6 +115,10 @@ async def create_support_ticket(
     ticket_id = uuid.uuid4()
     ticket_number = f"TKT-{uuid.uuid4().hex[:8].upper()}"
 
+    findings_payload = dict(ai_findings or {})
+    if idempotency_key:
+        findings_payload["idempotency_key"] = idempotency_key
+
     ticket = Ticket(
         id=ticket_id,
         ticket_number=ticket_number,
@@ -77,7 +134,7 @@ async def create_support_ticket(
         subscription_id=subscription_id,
         payment_id=payment_id,
         ai_summary=ai_summary,
-        ai_findings=ai_findings,
+        ai_findings=findings_payload,
     )
     db.add(ticket)
 

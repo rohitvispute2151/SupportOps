@@ -1,7 +1,8 @@
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 from uuid import UUID
 
 from langchain_core.tools import BaseTool, tool
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.audit_service import log_agent_action
@@ -30,14 +31,45 @@ def _parse_optional_uuid(value: Optional[str]) -> Optional[UUID]:
         return None
 
 
+class SearchKBInput(BaseModel):
+    query: str = Field(..., min_length=1, max_length=500)
+    source_type: Optional[str] = Field(default=None, max_length=64)
+    category: Optional[str] = Field(default=None, max_length=64)
+
+    @field_validator("query")
+    @classmethod
+    def _strip_query(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Search query must not be empty.")
+        return cleaned
+
+
+class LookupOrdersInput(BaseModel):
+    order_number: Optional[str] = Field(default=None, min_length=1, max_length=64)
+
+
+class EscalateTicketInput(BaseModel):
+    subject: str = Field(..., min_length=3, max_length=255)
+    description: str = Field(..., min_length=3, max_length=4000)
+    category: str = Field(..., min_length=1, max_length=100)
+    priority: Literal["low", "medium", "high", "urgent"] = "medium"
+    ai_summary: str = Field(..., min_length=3, max_length=2000)
+    ai_findings: dict[str, Any] = Field(default_factory=dict)
+    order_id: Optional[str] = Field(default=None, max_length=64)
+    subscription_id: Optional[str] = Field(default=None, max_length=64)
+    payment_id: Optional[str] = Field(default=None, max_length=64)
+
+
 def build_support_tools(
     db: AsyncSession,
     customer_id: Optional[UUID] = None,
     channel: str = "chat",
+    idempotency_key: Optional[str] = None,
 ) -> list[BaseTool]:
     """Build LangChain tools scoped to the current DB session and customer."""
 
-    @tool
+    @tool(args_schema=SearchKBInput)
     async def search_knowledge_base(
         query: str,
         source_type: Optional[str] = None,
@@ -69,7 +101,7 @@ def build_support_tools(
             return MISSING_CUSTOMER_ERROR
         return await get_customer_subscriptions(db=db, customer_id=customer_id)
 
-    @tool
+    @tool(args_schema=LookupOrdersInput)
     async def lookup_orders(
         order_number: Optional[str] = None,
     ) -> list[dict[str, Any]] | dict[str, Any]:
@@ -108,7 +140,7 @@ def build_support_tools(
             return MISSING_CUSTOMER_ERROR
         return await get_customer_tickets(db=db, customer_id=customer_id)
 
-    @tool
+    @tool(args_schema=EscalateTicketInput)
     async def escalate_to_support_ticket(
         subject: str,
         description: str,
@@ -137,6 +169,7 @@ def build_support_tools(
             order_id=_parse_optional_uuid(order_id),
             subscription_id=_parse_optional_uuid(subscription_id),
             payment_id=_parse_optional_uuid(payment_id),
+            idempotency_key=idempotency_key,
         )
         await log_agent_action(
             db=db,

@@ -12,6 +12,7 @@ from app.core.exceptions import (
     SupportAgentError,
     UnauthorizedAccessError,
 )
+from app.core.rate_limit import enforce_chat_rate_limit
 from app.core.security import get_current_customer
 from app.models.business import Customer
 from app.schemas.chat import ChatRequestModel, ChatResponseModel, FeedbackRequestModel
@@ -27,6 +28,7 @@ feedback_router = APIRouter(prefix="/feedback", tags=["Feedback"])
     "",
     response_model=ChatResponseModel,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(enforce_chat_rate_limit)],
     summary="Send a message to the SupportOps AI agent",
 )
 async def support_ops_chat(
@@ -35,6 +37,7 @@ async def support_ops_chat(
     current_customer: Customer = Depends(get_current_customer),
     db: AsyncSession = Depends(get_db),
 ) -> ChatResponseModel | StreamingResponse:
+    idempotency_key = req.idempotency_key or request.headers.get("idempotency-key")
     accept = request.headers.get("accept", "").lower()
     if "text/event-stream" in accept:
         return StreamingResponse(
@@ -43,6 +46,7 @@ async def support_ops_chat(
                 customer_id=current_customer.id,
                 conversation_id=req.conversation_id,
                 channel=req.channel,
+                idempotency_key=idempotency_key,
             ),
             media_type="text/event-stream",
             headers={
@@ -59,6 +63,7 @@ async def support_ops_chat(
             customer_id=current_customer.id,
             conversation_id=req.conversation_id,
             channel=req.channel,
+            idempotency_key=idempotency_key,
         )
     except UnauthorizedAccessError as exc:
         logger.warning(

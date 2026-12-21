@@ -2,13 +2,28 @@ from datetime import datetime
 from typing import Any, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.config import settings
 
 
 class ChatRequestModel(BaseModel):
     conversation_id: Optional[UUID] = None
     channel: Literal["chat", "email", "web"] = "chat"
-    input_text: str = Field(..., min_length=1)
+    input_text: str = Field(
+        ...,
+        min_length=1,
+        max_length=settings.MAX_CHAT_INPUT_LENGTH,
+    )
+    idempotency_key: Optional[str] = Field(default=None, max_length=128)
+
+    @field_validator("input_text")
+    @classmethod
+    def _strip_non_empty(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("input_text must not be empty or whitespace only.")
+        return cleaned
 
 
 class FeedbackRequestModel(BaseModel):

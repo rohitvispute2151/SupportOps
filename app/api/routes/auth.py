@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_db
+from app.core.rate_limit import enforce_auth_rate_limit
 from app.core.security import get_current_customer
 from app.models.business import Customer
 from app.schemas.auth import (
@@ -25,6 +26,7 @@ auth_router = APIRouter(prefix="/auth", tags=["Auth"])
     "/signup",
     response_model=TokenResponseModel,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(enforce_auth_rate_limit)],
     summary="Register a new customer account and return a JWT access token",
 )
 async def signup_customer(
@@ -53,6 +55,7 @@ async def signup_customer(
     "/signin",
     response_model=TokenResponseModel,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(enforce_auth_rate_limit)],
     summary="Sign in with email and password and return a JWT access token",
 )
 async def signin_customer(
