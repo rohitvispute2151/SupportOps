@@ -1,6 +1,12 @@
 import type { StreamHandlers, SupportApiClient } from "@/api/client";
 import { SSEStreamParser } from "@/api/sseParser";
-import type { AuthTokenResponse, SigninPayload, SignupPayload } from "@/types/auth";
+import type {
+  AuthCustomer,
+  AuthTokenResponse,
+  CustomerMeResponse,
+  SigninPayload,
+  SignupPayload,
+} from "@/types/auth";
 import type {
   ChatMessage,
   ChatRequestPayload,
@@ -129,6 +135,15 @@ export class HttpSupportApiClient implements SupportApiClient {
     });
   }
 
+  async getMe(): Promise<AuthCustomer> {
+    const res = await this.requestJson<CustomerMeResponse>("/api/v1/auth/me");
+    return {
+      customerId: res.customer_id,
+      email: res.email,
+      fullName: res.full_name,
+    };
+  }
+
   async streamChat(payload: ChatRequestPayload, handlers: StreamHandlers): Promise<void> {
     const res = await fetch(`${this.baseUrl}/api/v1/chat`, {
       method: "POST",
@@ -158,6 +173,7 @@ export class HttpSupportApiClient implements SupportApiClient {
         escalated?: boolean;
         sources?: { document_id: string; title: string; score?: number }[];
       };
+      handlers.onEvent({ event: "token", data: { delta: data.reply } });
       if (data.sources && data.sources.length > 0) {
         handlers.onEvent({
           event: "sources",
@@ -171,7 +187,6 @@ export class HttpSupportApiClient implements SupportApiClient {
           },
         });
       }
-      handlers.onEvent({ event: "token", data: { delta: data.reply } });
       if (data.escalated && data.ticket_id) {
         handlers.onEvent({
           event: "handoff",

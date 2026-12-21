@@ -73,6 +73,7 @@ async def save_message(
     role: str,
     content: str,
     metadata: Optional[dict[str, Any]] = None,
+    rewritten_query: Optional[str] = None,
 ) -> UUID:
     """Persist a conversation message and return its ID."""
     msg = Message(
@@ -80,6 +81,7 @@ async def save_message(
         conversation_id=conversation_id,
         role=role,
         content=content,
+        rewritten_query=rewritten_query,
         metadata_=metadata or {},
     )
     db.add(msg)

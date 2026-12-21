@@ -297,7 +297,8 @@ async def run_support_agent(
             db=db,
             conversation_id=conv_id,
             role="user",
-            content=f"query : {input_text} \n rewritten_query : {search_query}",
+            content=input_text,
+            rewritten_query=search_query,
         )
 
         pipeline = SupportOpsPipeline(

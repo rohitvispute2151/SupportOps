@@ -32,7 +32,7 @@ const emit = defineEmits<{
         <div>
           <h2 class="text-sm font-semibold text-[var(--text-primary)]">SupportOps Agent</h2>
           <p class="font-mono text-[11px] text-[var(--text-muted)]">
-            {{ isStreaming ? "Investigating live records..." : "Ready · Evidence-backed AI" }}
+            {{ isStreaming ? "Investigating live records..." : "Ready" }}
           </p>
         </div>
       </div>

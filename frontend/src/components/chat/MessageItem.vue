@@ -49,12 +49,6 @@ const emit = defineEmits<{
           <span class="text-xs font-semibold text-[var(--text-primary)]">
             {{ message.authorName || "SupportOps Agent" }}
           </span>
-          <span
-            v-if="message.role === 'assistant'"
-            class="rounded-md border border-violet-400/30 bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-violet-200"
-          >
-            AI assistant
-          </span>
         </div>
         <span class="font-mono text-[10px] text-[var(--text-muted)]">
           {{ new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }}
@@ -75,8 +69,6 @@ const emit = defineEmits<{
 
           <EntityCardRenderer v-else-if="part.type === 'card'" :card="part.card" />
 
-          <SourcesChips v-else-if="part.type === 'sources'" :items="part.items" />
-
           <ConfirmationPrompt
             v-else-if="part.type === 'confirmation'"
             :part="part"
@@ -91,6 +83,10 @@ const emit = defineEmits<{
             :disabled="isBusy"
             @trigger="(prompt) => emit('triggerAction', prompt)"
           />
+        </template>
+
+        <template v-for="(part, idx) in message.parts" :key="`${message.id}-src-${idx}`">
+          <SourcesChips v-if="part.type === 'sources'" :items="part.items" />
         </template>
       </div>
 

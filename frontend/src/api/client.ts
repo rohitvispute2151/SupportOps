@@ -1,4 +1,4 @@
-import type { AuthTokenResponse, SigninPayload, SignupPayload } from "@/types/auth";
+import type { AuthCustomer, AuthTokenResponse, SigninPayload, SignupPayload } from "@/types/auth";
 import type {
   ChatMessage,
   ChatRequestPayload,
@@ -26,6 +26,7 @@ export interface StreamHandlers {
 export interface SupportApiClient {
   signup(payload: SignupPayload): Promise<AuthTokenResponse>;
   signin(payload: SigninPayload): Promise<AuthTokenResponse>;
+  getMe(): Promise<AuthCustomer>;
   streamChat(payload: ChatRequestPayload, handlers: StreamHandlers): Promise<void>;
   confirmAction(payload: ConfirmRequestPayload): Promise<ConfirmResponsePayload>;
   listConversations(limit?: number, offset?: number): Promise<PaginatedConversations>;

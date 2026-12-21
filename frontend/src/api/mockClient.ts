@@ -8,7 +8,7 @@ import {
   MOCK_SUBSCRIPTION_CARD,
   MOCK_TICKETS,
 } from "@/mocks/seedData";
-import type { AuthTokenResponse, SigninPayload, SignupPayload } from "@/types/auth";
+import type { AuthCustomer, AuthTokenResponse, SigninPayload, SignupPayload } from "@/types/auth";
 import type {
   ChatMessage,
   ChatRequestPayload,
@@ -77,6 +77,15 @@ export class MockSupportApiClient implements SupportApiClient {
       customer_id: "cust-mock-001",
       email: payload.email.trim().toLowerCase(),
       full_name: payload.email.split("@")[0] || "Elena Vance",
+    };
+  }
+
+  async getMe(): Promise<AuthCustomer> {
+    await sleep(80);
+    return {
+      customerId: "cust-mock-001",
+      email: "elena.vance@example.com",
+      fullName: "Elena Vance",
     };
   }
 

@@ -84,7 +84,7 @@ function handleKeydown(e: KeyboardEvent) {
         <span class="hidden sm:inline">Send</span>
       </button>
     </div>
-    <p class="mt-1.5 px-2 text-[11px] text-[var(--text-muted)]">
+    <p class="mt-2.5 px-2 text-[11px] text-[var(--text-muted)]">
       Press <kbd class="font-mono">Enter</kbd> to send, <kbd class="font-mono">Shift + Enter</kbd> for new line.
     </p>
   </form>

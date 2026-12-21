@@ -1,4 +1,4 @@
-import { useLocalStorage } from "@vueuse/core";
+import { StorageSerializers, useLocalStorage } from "@vueuse/core";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { apiClient } from "@/api";
@@ -6,11 +6,22 @@ import type { AuthCustomer, SigninPayload, SignupPayload } from "@/types/auth";
 
 export const useAuthStore = defineStore("auth", () => {
   const accessToken = useLocalStorage<string | null>("supportops-jwt", null);
-  const customer = useLocalStorage<AuthCustomer | null>("supportops-customer", null);
+  const customer = useLocalStorage<AuthCustomer | null>("supportops-customer", null, {
+    serializer: StorageSerializers.object,
+  });
   const isSubmitting = ref(false);
   const error = ref<string | null>(null);
 
-  const isAuthenticated = computed(() => Boolean(accessToken.value && customer.value));
+  const isAuthenticated = computed(() => Boolean(accessToken.value && accessToken.value !== "null"));
+
+  async function fetchCurrentCustomer() {
+    if (!isAuthenticated.value) return;
+    try {
+      customer.value = await apiClient.getMe();
+    } catch {
+      // 401 is handled in HttpSupportApiClient; keep existing state otherwise
+    }
+  }
 
   async function signin(payload: SigninPayload) {
     isSubmitting.value = true;
@@ -61,6 +72,7 @@ export const useAuthStore = defineStore("auth", () => {
     isAuthenticated,
     isSubmitting,
     error,
+    fetchCurrentCustomer,
     signin,
     signup,
     logout,

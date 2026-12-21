@@ -44,12 +44,6 @@ const topics = [
 <template>
   <div class="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-6 sm:px-8">
     <div class="max-w-2xl text-center">
-      <p
-        class="font-mono text-xs font-semibold uppercase tracking-[0.22em]"
-        style="color: var(--chip-cyan-text)"
-      >
-        SupportOps Telemetry Console
-      </p>
       <h1 class="mt-2 text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
         How can I help with your streaming account?
       </h1>

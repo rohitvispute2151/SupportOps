@@ -23,6 +23,7 @@ const { isStreaming, streamError, activeMessage, sendMessage, stopStream, retryL
 const draftInput = ref("");
 
 onMounted(() => {
+  void authStore.fetchCurrentCustomer();
   void chatStore.init();
 });
 

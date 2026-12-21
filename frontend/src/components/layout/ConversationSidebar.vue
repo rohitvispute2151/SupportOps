@@ -78,9 +78,6 @@ const emit = defineEmits<{
       <span class="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
         Chat History
       </span>
-      <span class="font-mono text-[10px] text-[var(--text-muted)]">
-        {{ conversations.length }} / {{ totalConversations }}
-      </span>
     </div>
 
     <nav class="flex-1 space-y-1 overflow-y-auto pr-1" aria-label="Conversation history">
@@ -139,14 +136,6 @@ const emit = defineEmits<{
         <span>My Tickets</span>
       </RouterLink>
 
-      <RouterLink
-        to="/console"
-        class="flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]"
-      >
-        <ShieldCheck class="h-4 w-4" style="color: var(--accent-violet)" />
-        <span>Agent Console</span>
-      </RouterLink>
-
       <button
         type="button"
         class="flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]"
@@ -156,7 +145,7 @@ const emit = defineEmits<{
         <Moon v-if="theme === 'dark'" class="h-4 w-4" style="color: var(--accent-cyan)" />
         <Sun v-else class="h-4 w-4 text-amber-500" />
       </button>
-
+      
       <div
         v-if="customer"
         class="mt-1 flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3 py-2"
