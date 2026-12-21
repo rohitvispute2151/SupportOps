@@ -1,10 +1,11 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents import run_support_agent
+from app.agents import run_support_agent, run_support_agent_stream
 from app.core.db import get_db
 from app.core.exceptions import (
     LLMServiceError,
@@ -30,9 +31,27 @@ feedback_router = APIRouter(prefix="/feedback", tags=["Feedback"])
 )
 async def support_ops_chat(
     req: ChatRequestModel,
+    request: Request,
     current_customer: Customer = Depends(get_current_customer),
     db: AsyncSession = Depends(get_db),
-) -> ChatResponseModel:
+) -> ChatResponseModel | StreamingResponse:
+    accept = request.headers.get("accept", "").lower()
+    if "text/event-stream" in accept:
+        return StreamingResponse(
+            run_support_agent_stream(
+                input_text=req.input_text,
+                customer_id=current_customer.id,
+                conversation_id=req.conversation_id,
+                channel=req.channel,
+            ),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
     try:
         return await run_support_agent(
             db=db,

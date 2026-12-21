@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { Activity, X } from "lucide-vue-next";
 import EntityCardRenderer from "@/components/cards/EntityCardRenderer.vue";
-import type { CardPayload } from "@/types/chat";
+import StatusIndicator from "@/components/chat/parts/StatusIndicator.vue";
+import ToolCallTimeline from "@/components/chat/parts/ToolCallTimeline.vue";
+import type { CardPayload, ToolCallStep } from "@/types/chat";
 
 defineProps<{
   card: CardPayload | null;
+  steps?: ToolCallStep[];
+  statusText?: string | null;
   mobile?: boolean;
 }>();
 
@@ -33,14 +37,24 @@ const emit = defineEmits<{
       </button>
     </div>
 
-    <div class="mt-4 flex-1 overflow-y-auto">
+    <div class="mt-4 flex-1 space-y-4 overflow-y-auto">
+      <StatusIndicator v-if="statusText" :text="statusText" class="w-full" />
+
+      <ToolCallTimeline
+        v-if="steps && steps.length > 0"
+        :steps="steps"
+        default-expanded
+        title="Progress"
+      />
+
       <EntityCardRenderer v-if="card" :card="card" />
+
       <div
-        v-else
+        v-if="!card && (!steps || steps.length === 0) && !statusText"
         class="rounded-2xl border border-dashed border-white/15 p-5 text-center text-xs text-[var(--text-muted)]"
       >
-        When the agent inspects your order, subscription, or payment, the live record card
-        appears here.
+        When the agent investigates your issue or inspects your order, subscription, or payment,
+        live agent steps and record cards appear here.
       </div>
     </div>
   </aside>

@@ -3,9 +3,13 @@ import { CheckCircle2, ChevronDown, ChevronRight, Cpu, XCircle } from "lucide-vu
 import { ref } from "vue";
 import type { ToolCallStep } from "@/types/chat";
 
-defineProps<{ steps: ToolCallStep[] }>();
+const props = defineProps<{
+  steps: ToolCallStep[];
+  defaultExpanded?: boolean;
+  title?: string;
+}>();
 
-const isExpanded = ref(false);
+const isExpanded = ref(Boolean(props.defaultExpanded));
 </script>
 
 <template>
@@ -18,7 +22,7 @@ const isExpanded = ref(false);
     >
       <span class="inline-flex items-center gap-2">
         <Cpu class="h-3.5 w-3.5 text-violet-400" />
-        <span>How I figured this out ({{ steps.length }} steps)</span>
+        <span>{{ title ? `${title} (${steps.length})` : `How I figured this out (${steps.length} steps)` }}</span>
       </span>
       <ChevronDown v-if="isExpanded" class="h-4 w-4 text-[var(--text-muted)]" />
       <ChevronRight v-else class="h-4 w-4 text-[var(--text-muted)]" />
@@ -40,7 +44,7 @@ const isExpanded = ref(false);
           />
           <XCircle v-else class="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
           <div>
-            <p class="font-mono text-[11px] text-cyan-300">{{ step.toolName }}</p>
+            <p class="text-xs font-medium text-cyan-300">{{ step.toolName }}</p>
             <p class="text-[var(--text-secondary)]">{{ step.summary }}</p>
           </div>
         </div>

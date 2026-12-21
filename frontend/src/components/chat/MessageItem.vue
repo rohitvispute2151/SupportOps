@@ -7,7 +7,6 @@ import HandoffBanner from "@/components/chat/parts/HandoffBanner.vue";
 import MarkdownContent from "@/components/chat/parts/MarkdownContent.vue";
 import SourcesChips from "@/components/chat/parts/SourcesChips.vue";
 import StatusIndicator from "@/components/chat/parts/StatusIndicator.vue";
-import ToolCallTimeline from "@/components/chat/parts/ToolCallTimeline.vue";
 import type { ChatMessage, FeedbackRating } from "@/types/chat";
 
 defineProps<{
@@ -58,8 +57,6 @@ const emit = defineEmits<{
       <div class="space-y-3">
         <template v-for="(part, idx) in message.parts" :key="`${message.id}-p-${idx}`">
           <StatusIndicator v-if="part.type === 'status'" :text="part.text" />
-
-          <ToolCallTimeline v-else-if="part.type === 'tool_call'" :steps="part.steps" />
 
           <MarkdownContent
             v-else-if="part.type === 'text'"

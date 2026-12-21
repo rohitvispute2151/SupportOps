@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { AlertCircle, RotateCcw } from "lucide-vue-next";
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import ChatComposer from "@/components/chat/ChatComposer.vue";
 import ChatHeader from "@/components/chat/ChatHeader.vue";
@@ -20,7 +20,50 @@ const uiStore = useUiStore();
 const { isStreaming, streamError, activeMessage, sendMessage, stopStream, retryLast } =
   useChatStream();
 
+import type { CardPayload, ToolCallStep } from "@/types/chat";
+
 const draftInput = ref("");
+
+const liveStatusText = computed<string | null>(() => {
+  if (!activeMessage.value) return null;
+  for (let i = activeMessage.value.parts.length - 1; i >= 0; i -= 1) {
+    const part = activeMessage.value.parts[i];
+    if (part && part.type === "status") {
+      return part.text;
+    }
+  }
+  return null;
+});
+
+const liveAgentSteps = computed<ToolCallStep[]>(() => {
+  if (activeMessage.value) {
+    const part = activeMessage.value.parts.find((p) => p.type === "tool_call");
+    if (part && part.type === "tool_call") {
+      return part.steps;
+    }
+  }
+  for (let i = chatStore.messages.length - 1; i >= 0; i -= 1) {
+    const msg = chatStore.messages[i];
+    if (!msg) continue;
+    const part = msg.parts.find((p) => p.type === "tool_call");
+    if (part && part.type === "tool_call") {
+      return part.steps;
+    }
+  }
+  return [];
+});
+
+const liveContextCard = computed<CardPayload | null>(() => {
+  if (activeMessage.value) {
+    for (let i = activeMessage.value.parts.length - 1; i >= 0; i -= 1) {
+      const part = activeMessage.value.parts[i];
+      if (part && part.type === "card") {
+        return part.card;
+      }
+    }
+  }
+  return chatStore.latestContextCard;
+});
 
 onMounted(() => {
   void authStore.fetchCurrentCustomer();
@@ -177,7 +220,11 @@ async function handleLogout() {
 
     <!-- Desktop Context Panel -->
     <div v-if="uiStore.isContextOpen" class="hidden h-full xl:block">
-      <ContextPanel :card="chatStore.latestContextCard" />
+      <ContextPanel
+        :card="liveContextCard"
+        :steps="liveAgentSteps"
+        :status-text="liveStatusText"
+      />
     </div>
 
     <!-- Tablet / Mobile Context Drawer -->
@@ -188,7 +235,9 @@ async function handleLogout() {
     >
       <div class="h-full p-2">
         <ContextPanel
-          :card="chatStore.latestContextCard"
+          :card="liveContextCard"
+          :steps="liveAgentSteps"
+          :status-text="liveStatusText"
           mobile
           @close="uiStore.isMobileContextOpen = false"
         />
