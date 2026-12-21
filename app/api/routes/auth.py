@@ -1,40 +1,94 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_db
-from app.core.security import create_access_token
+from app.core.security import get_current_customer
 from app.models.business import Customer
-from app.schemas.auth import TokenRequestModel, TokenResponseModel
+from app.schemas.auth import (
+    CustomerMeResponse,
+    SigninRequestModel,
+    SignupRequestModel,
+    TokenResponseModel,
+)
+from app.services.auth_service import (
+    EmailAlreadyExistsError,
+    InactiveAccountError,
+    InvalidCredentialsError,
+    authenticate_customer,
+    register_customer,
+)
 
 auth_router = APIRouter(prefix="/auth", tags=["Auth"])
 
 
 @auth_router.post(
-    "/token",
+    "/signup",
     response_model=TokenResponseModel,
-    status_code=status.HTTP_200_OK,
-    summary="Issue a JWT access token for an active customer",
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a new customer account and return a JWT access token",
 )
-async def issue_customer_token(
-    req: TokenRequestModel,
+async def signup_customer(
+    req: SignupRequestModel,
     db: AsyncSession = Depends(get_db),
 ) -> TokenResponseModel:
-    stmt = select(Customer).where(Customer.email == req.email)
-    customer = (await db.execute(stmt)).scalar_one_or_none()
-    if customer is None:
+    try:
+        return await register_customer(
+            db=db,
+            email=req.email,
+            password=req.password,
+            full_name=req.full_name,
+            phone=req.phone,
+            company_name=req.company_name,
+            country=req.country,
+            timezone=req.timezone,
+        )
+    except EmailAlreadyExistsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+@auth_router.post(
+    "/signin",
+    response_model=TokenResponseModel,
+    status_code=status.HTTP_200_OK,
+    summary="Sign in with email and password and return a JWT access token",
+)
+async def signin_customer(
+    req: SigninRequestModel,
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponseModel:
+    try:
+        return await authenticate_customer(
+            db=db,
+            email=req.email,
+            password=req.password,
+        )
+    except InvalidCredentialsError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid customer credentials.",
-        )
-    if customer.status != "active":
+            detail=str(exc),
+        ) from exc
+    except InactiveAccountError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Customer account is not active.",
-        )
+            detail=str(exc),
+        ) from exc
 
-    token = create_access_token(customer_id=customer.id, email=customer.email)
-    return TokenResponseModel(
-        access_token=token,
-        customer_id=customer.id,
+
+@auth_router.get(
+    "/me",
+    response_model=CustomerMeResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get the currently authenticated customer",
+)
+async def get_me(
+    current_customer: Customer = Depends(get_current_customer),
+) -> CustomerMeResponse:
+    return CustomerMeResponse(
+        customer_id=current_customer.id,
+        email=current_customer.email,
+        full_name=current_customer.full_name,
+        status=current_customer.status,
     )

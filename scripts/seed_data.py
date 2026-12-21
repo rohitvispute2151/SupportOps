@@ -24,6 +24,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.core.db import async_session_factory, engine
+from app.core.security import hash_password
 from app.services.ingest_service import generate_chunks, generate_embeddings
 from app.models import (
     AuditLog,
@@ -596,6 +597,7 @@ async def seed_database(seed: int, reset: bool) -> dict[str, int]:
                     Customer(
                         id=uuid.uuid4(),
                         email=email,
+                        password_hash=hash_password("Test@123"),
                         full_name=fake.name(),
                         phone=fake.phone_number()[:50],
                         company_name=fake.company() if random.random() < 0.8 else None,

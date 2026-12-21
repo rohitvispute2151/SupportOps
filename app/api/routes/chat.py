@@ -13,11 +13,13 @@ from app.core.exceptions import (
 )
 from app.core.security import get_current_customer
 from app.models.business import Customer
-from app.schemas.chat import ChatRequestModel, ChatResponseModel
+from app.schemas.chat import ChatRequestModel, ChatResponseModel, FeedbackRequestModel
+from app.services.audit_service import log_agent_action
 
 logger = logging.getLogger("SupportOps.routes.chat")
 
 chat_router = APIRouter(prefix="/chat", tags=["Chat"])
+feedback_router = APIRouter(prefix="/feedback", tags=["Feedback"])
 
 
 @chat_router.post(
@@ -83,3 +85,25 @@ async def support_ops_chat(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An unexpected error occurred.",
         ) from exc
+
+
+@feedback_router.post(
+    "",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Record thumbs up/down feedback on an assistant message",
+)
+async def submit_feedback(
+    req: FeedbackRequestModel,
+    current_customer: Customer = Depends(get_current_customer),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    await log_agent_action(
+        db=db,
+        actor_type="customer",
+        actor_id=current_customer.id,
+        action="message.feedback",
+        entity_type="message",
+        entity_id=req.message_id,
+        payload={"rating": req.rating},
+    )
+    await db.commit()

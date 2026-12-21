@@ -19,8 +19,9 @@ from app.core.exceptions import (
 )
 from app.services.kb_service import rewrite_query
 from app.agents.tools import build_support_tools
+from app.agents.verifier import verify_and_finalize_response
 from app.models.support import Conversation
-from app.schemas.chat import ChatResponseModel, ChatSource
+from app.schemas.chat import ChatResponseModel, ChatSource, EvidenceItem
 from app.services.audit_service import log_agent_action
 from app.services.conversation_service import (
     get_or_create_conversation,
@@ -110,6 +111,7 @@ class SupportOpsPipeline:
         chain = self.build_chain()
         scratchpad: list[BaseMessage] = []
         sources_by_doc: dict[str, ChatSource] = {}
+        evidence_items: list[EvidenceItem] = []
         tools_used: list[str] = []
         ticket_id: Optional[UUID] = None
         escalated = False
@@ -159,17 +161,61 @@ class SupportOpsPipeline:
                 if name == "search_knowledge_base" and isinstance(result, list):
                     for item in result:
                         doc_id = item.get("document_id")
-                        if doc_id and doc_id not in sources_by_doc:
+                        chunk_id = item.get("chunk_id")
+                        content = item.get("content", "")
+                        if doc_id:
                             try:
-                                sources_by_doc[doc_id] = ChatSource(
-                                    document_id=UUID(doc_id),
-                                    title=item.get("title", "KB Article"),
-                                    score=item.get("score"),
+                                parsed_doc_id = UUID(doc_id)
+                                parsed_chunk_id = UUID(chunk_id) if chunk_id else None
+                                if doc_id not in sources_by_doc:
+                                    sources_by_doc[doc_id] = ChatSource(
+                                        document_id=parsed_doc_id,
+                                        title=item.get("title", "KB Article"),
+                                        chunk_id=parsed_chunk_id,
+                                        chunk_index=item.get("chunk_index"),
+                                        excerpt=content[:400],
+                                        score=item.get("score"),
+                                    )
+                                evidence_items.append(
+                                    EvidenceItem(
+                                        source_kind="kb_chunk",
+                                        source_name=item.get("title", "KB Article"),
+                                        document_id=parsed_doc_id,
+                                        chunk_id=parsed_chunk_id,
+                                        chunk_index=item.get("chunk_index"),
+                                        excerpt=content,
+                                        score=item.get("score"),
+                                    )
                                 )
                             except (TypeError, ValueError):
                                 logger.warning(
-                                    "Invalid document_id in KB result: %s", doc_id
+                                    "Invalid UUID in KB result: doc=%s chunk=%s",
+                                    doc_id,
+                                    chunk_id,
                                 )
+
+                if name in (
+                    "lookup_customer_profile",
+                    "lookup_subscriptions",
+                    "lookup_orders",
+                    "lookup_payments_and_invoices",
+                    "lookup_existing_tickets",
+                ):
+                    has_data = (
+                        isinstance(result, list) and len(result) > 0
+                    ) or (
+                        isinstance(result, dict)
+                        and "error" not in result
+                        and any(bool(v) for v in result.values())
+                    )
+                    if has_data:
+                        evidence_items.append(
+                            EvidenceItem(
+                                source_kind="business_record",
+                                source_name=name,
+                                excerpt=json.dumps(result, default=str)[:2000],
+                            )
+                        )
 
                 if name == "escalate_to_support_ticket" and isinstance(result, dict):
                     if result.get("id"):
@@ -189,6 +235,19 @@ class SupportOpsPipeline:
                     )
                 )
 
+        verification = None
+        if self.customer_id is not None:
+            reply, ticket_id, escalated, verification = await verify_and_finalize_response(
+                db=self.db,
+                customer_id=self.customer_id,
+                channel=self.channel,
+                input_text=input_text,
+                draft_reply=reply,
+                evidence=evidence_items,
+                ticket_id=ticket_id,
+                escalated=escalated,
+            )
+
         return ChatResponseModel(
             conversation_id=conversation_id or uuid4(),
             message_id=uuid4(),
@@ -196,6 +255,8 @@ class SupportOpsPipeline:
             ticket_id=ticket_id,
             escalated=escalated,
             sources=list(sources_by_doc.values()),
+            evidence=evidence_items,
+            verification=verification,
             metadata={"tools_used": tools_used},
             created_at=datetime.now(timezone.utc),
         )
@@ -259,6 +320,11 @@ async def run_support_agent(
                 "tools_used": response.metadata.get("tools_used", []),
                 "ticket_id": str(response.ticket_id) if response.ticket_id else None,
                 "sources": [str(s.document_id) for s in response.sources],
+                "verification": (
+                    response.verification.model_dump()
+                    if response.verification
+                    else None
+                ),
             },
         )
         response.message_id = assistant_msg_id

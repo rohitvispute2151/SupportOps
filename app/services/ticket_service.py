@@ -2,11 +2,12 @@ import uuid
 from typing import Any, Optional
 from uuid import UUID
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import UnauthorizedAccessError
-from app.models.business import Order, Payment, Subscription
+from app.models.business import Customer, Order, Payment, Plan, Subscription
 from app.models.support import Ticket, TicketMessage
 
 
@@ -131,3 +132,269 @@ async def get_customer_tickets(
         }
         for t in tickets
     ]
+
+
+async def list_customer_tickets_paginated(
+    db: AsyncSession,
+    customer_id: UUID,
+    ticket_status: Optional[str] = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """List paginated tickets for customer_id with optional status filter."""
+    filters = [Ticket.customer_id == customer_id]
+    if ticket_status is not None:
+        filters.append(Ticket.status == ticket_status)
+
+    total = int(
+        (await db.execute(select(func.count(Ticket.id)).where(*filters))).scalar_one()
+        or 0
+    )
+
+    rows = (
+        await db.execute(
+            select(Ticket)
+            .where(*filters)
+            .order_by(desc(Ticket.created_at))
+            .limit(limit)
+            .offset(offset)
+        )
+    ).scalars().all()
+
+    items = [
+        {
+            "id": t.id,
+            "ticket_number": t.ticket_number,
+            "subject": t.subject,
+            "category": t.category,
+            "priority": t.priority,
+            "status": t.status,
+            "channel": t.channel,
+            "ai_summary": t.ai_summary,
+            "resolution_summary": t.resolution_summary,
+            "created_at": t.created_at,
+            "updated_at": t.updated_at,
+            "resolved_at": t.resolved_at,
+        }
+        for t in rows
+    ]
+
+    return {
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": (offset + len(items)) < total,
+    }
+
+
+async def get_customer_ticket_detail(
+    db: AsyncSession,
+    customer_id: UUID,
+    ticket_id: UUID,
+) -> dict[str, Any]:
+    """Fetch a customer-owned ticket and its public (non-internal) messages."""
+    ticket = (
+        await db.execute(
+            select(Ticket).where(
+                Ticket.id == ticket_id,
+                Ticket.customer_id == customer_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if ticket is None:
+        raise UnauthorizedAccessError("Ticket not found.")
+
+    msgs = (
+        await db.execute(
+            select(TicketMessage)
+            .where(
+                TicketMessage.ticket_id == ticket.id,
+                TicketMessage.is_internal.is_(False),
+            )
+            .order_by(TicketMessage.created_at)
+        )
+    ).scalars().all()
+
+    return {
+        "id": ticket.id,
+        "ticket_number": ticket.ticket_number,
+        "subject": ticket.subject,
+        "category": ticket.category,
+        "priority": ticket.priority,
+        "status": ticket.status,
+        "channel": ticket.channel,
+        "ai_summary": ticket.ai_summary,
+        "resolution_summary": ticket.resolution_summary,
+        "created_at": ticket.created_at,
+        "updated_at": ticket.updated_at,
+        "resolved_at": ticket.resolved_at,
+        "description": ticket.description,
+        "messages": [
+            {
+                "id": m.id,
+                "author_type": m.author_type,
+                "body": m.body,
+                "created_at": m.created_at,
+            }
+            for m in msgs
+        ],
+    }
+
+
+async def list_console_tickets(
+    db: AsyncSession,
+    status: Optional[str] = None,
+    priority: Optional[str] = None,
+    category: Optional[str] = None,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """List tickets for the agent console with optional status, priority, and category filters."""
+    filters = []
+    if status and status != "all":
+        filters.append(Ticket.status == status)
+    if priority and priority != "all":
+        filters.append(Ticket.priority == priority)
+    if category and category != "all":
+        filters.append(Ticket.category == category)
+
+    stmt = (
+        select(Ticket, Customer.full_name, Customer.email)
+        .join(Customer, Ticket.customer_id == Customer.id)
+        .where(*filters)
+        .order_by(desc(Ticket.created_at))
+        .limit(limit)
+    )
+    rows = (await db.execute(stmt)).all()
+    return [
+        {
+            "id": t.id,
+            "ticketNumber": t.ticket_number,
+            "subject": t.subject,
+            "category": t.category or "general",
+            "priority": t.priority,
+            "status": t.status,
+            "customerName": cust_name,
+            "customerEmail": cust_email,
+            "createdAt": t.created_at,
+            "updatedAt": t.updated_at,
+        }
+        for t, cust_name, cust_email in rows
+    ]
+
+
+async def get_console_ticket_detail(
+    db: AsyncSession,
+    ticket_id: UUID,
+) -> Optional[dict[str, Any]]:
+    """Fetch full ticket detail, customer subscription, AI findings, and all messages for console."""
+    row = (
+        await db.execute(
+            select(Ticket, Customer)
+            .join(Customer, Ticket.customer_id == Customer.id)
+            .where(Ticket.id == ticket_id)
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    ticket, customer = row
+
+    sub = (
+        await db.execute(
+            select(Subscription)
+            .options(selectinload(Subscription.plan))
+            .where(Subscription.customer_id == customer.id)
+            .order_by(desc(Subscription.started_at))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    msgs = (
+        await db.execute(
+            select(TicketMessage)
+            .where(TicketMessage.ticket_id == ticket.id)
+            .order_by(TicketMessage.created_at)
+        )
+    ).scalars().all()
+
+    findings = ticket.ai_findings or {}
+    return {
+        "id": ticket.id,
+        "ticketNumber": ticket.ticket_number,
+        "subject": ticket.subject,
+        "category": ticket.category or "general",
+        "priority": ticket.priority,
+        "status": ticket.status,
+        "customerName": customer.full_name,
+        "customerEmail": customer.email,
+        "createdAt": ticket.created_at,
+        "updatedAt": ticket.updated_at,
+        "description": ticket.description,
+        "planName": sub.plan.name if sub and sub.plan else "No active plan",
+        "subscriptionStatus": sub.status if sub else "none",
+        "aiFindings": {
+            "intent": findings.get("intent", ticket.category or "general"),
+            "confidence": findings.get("confidence", 0.85),
+            "suggestedAction": findings.get(
+                "suggested_action", "Review customer account and respond."
+            ),
+            "summary": ticket.ai_summary or ticket.description,
+        },
+        "sourcesUsed": [],
+        "suggestedReply": ticket.resolution_summary
+        or f"Hi {customer.full_name}, thank you for reaching out regarding {ticket.subject}. I am reviewing your account now.",
+        "messages": [
+            {
+                "id": m.id,
+                "authorType": m.author_type,
+                "authorName": (
+                    customer.full_name
+                    if m.author_type == "customer"
+                    else "SupportOps AI"
+                    if m.author_type == "ai"
+                    else "Support Agent"
+                ),
+                "body": m.body,
+                "isInternal": m.is_internal,
+                "createdAt": m.created_at,
+            }
+            for m in msgs
+        ],
+    }
+
+
+async def post_console_ticket_message(
+    db: AsyncSession,
+    ticket_id: UUID,
+    body: str,
+    is_internal: bool = False,
+) -> Optional[dict[str, Any]]:
+    """Append a human agent reply or internal note to a ticket."""
+    ticket = (
+        await db.execute(select(Ticket).where(Ticket.id == ticket_id))
+    ).scalar_one_or_none()
+    if ticket is None:
+        return None
+
+    msg = TicketMessage(
+        id=uuid.uuid4(),
+        ticket_id=ticket.id,
+        author_type="human",
+        author_id=None,
+        body=body,
+        is_internal=is_internal,
+    )
+    db.add(msg)
+    if not is_internal and ticket.status == "open":
+        ticket.status = "in_progress"
+    await db.commit()
+    await db.refresh(msg)
+
+    return {
+        "id": msg.id,
+        "authorType": msg.author_type,
+        "authorName": "Support Agent",
+        "body": msg.body,
+        "isInternal": msg.is_internal,
+        "createdAt": msg.created_at,
+    }

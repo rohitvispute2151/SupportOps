@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 from uuid import UUID
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import UnauthorizedAccessError
@@ -85,3 +85,109 @@ async def save_message(
     db.add(msg)
     await db.flush()
     return msg.id
+
+
+async def list_customer_conversations_paginated(
+    db: AsyncSession,
+    customer_id: UUID,
+    limit: int = 15,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """List paginated conversations owned by customer_id with title/preview."""
+    total = int(
+        (
+            await db.execute(
+                select(func.count(Conversation.id)).where(
+                    Conversation.customer_id == customer_id
+                )
+            )
+        ).scalar_one()
+        or 0
+    )
+
+    convs = (
+        await db.execute(
+            select(Conversation)
+            .where(Conversation.customer_id == customer_id)
+            .order_by(desc(Conversation.updated_at))
+            .limit(limit)
+            .offset(offset)
+        )
+    ).scalars().all()
+
+    items: list[dict[str, Any]] = []
+    for conv in convs:
+        first_msg = (
+            await db.execute(
+                select(Message.content)
+                .where(Message.conversation_id == conv.id, Message.role == "user")
+                .order_by(Message.created_at)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        last_msg = (
+            await db.execute(
+                select(Message.content)
+                .where(Message.conversation_id == conv.id)
+                .order_by(desc(Message.created_at))
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
+        raw_title = (first_msg or "Support conversation").strip()
+        title = raw_title[:48] + ("..." if len(raw_title) > 48 else "")
+        preview = (last_msg or raw_title).strip()[:90]
+        items.append(
+            {
+                "id": conv.id,
+                "title": title,
+                "preview": preview,
+                "status": conv.status,
+                "updated_at": conv.updated_at,
+            }
+        )
+
+    return {
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": (offset + len(items)) < total,
+    }
+
+
+async def get_customer_conversation_messages(
+    db: AsyncSession,
+    customer_id: UUID,
+    conversation_id: UUID,
+) -> list[dict[str, Any]]:
+    """Return all messages for a conversation owned by customer_id."""
+    conv = (
+        await db.execute(
+            select(Conversation).where(
+                Conversation.id == conversation_id,
+                Conversation.customer_id == customer_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if conv is None:
+        raise UnauthorizedAccessError("Conversation not found.")
+
+    msgs = (
+        await db.execute(
+            select(Message)
+            .where(Message.conversation_id == conversation_id)
+            .order_by(Message.created_at)
+        )
+    ).scalars().all()
+
+    return [
+        {
+            "id": m.id,
+            "role": m.role,
+            "content": m.content,
+            "metadata": m.metadata_,
+            "created_at": m.created_at,
+        }
+        for m in msgs
+    ]
