@@ -258,7 +258,7 @@ class SupportOpsPipeline:
                     EvidenceItem(
                         source_kind="business_record",
                         source_name=name,
-                        excerpt=json.dumps(result, default=str)[:2000],
+                        excerpt=json.dumps(result, default=str)[:5000],
                     )
                 )
 
